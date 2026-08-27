@@ -1,0 +1,54 @@
+# ─────────────────────────────────────────────────────────────────────────────
+#  YatriGo — Docker Compose (Phase 5)
+#
+#  Services:
+#    postgres  — PostgreSQL 16 + PostGIS 3.4 for persistent data
+#    redis     — Redis 7 for live bus position cache (ephemeral, TTL-based)
+#
+#  Usage:
+#    docker compose up -d          # start in background
+#    docker compose down           # stop (data preserved in volumes)
+#    docker compose down -v        # stop + wipe volumes (full reset)
+# ─────────────────────────────────────────────────────────────────────────────
+
+version: "3.9"
+
+services:
+  postgres:
+    image: postgis/postgis:16-3.4-alpine
+    container_name: yatri_go_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB:       yatri_go
+      POSTGRES_USER:     yatri
+      POSTGRES_PASSWORD: yatripassword
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U yatri -d yatri_go"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: yatri_go_redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    command: >
+      redis-server
+        --maxmemory 256mb
+        --maxmemory-policy allkeys-lru
+        --save ""
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+volumes:
+  postgres_data:
+    driver: local

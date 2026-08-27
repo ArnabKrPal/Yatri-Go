@@ -1,0 +1,154 @@
+// ─────────────────────────────────────────────────────────────────────────────
+//  Prisma Schema — YatriGo Data Model (Phase 5)
+//
+//  Mirrors Section 4 of the build spec exactly.
+//  city_id is a FK on every model so other cities can be added without rewrites.
+//
+//  PostGIS note: lat/lng stored as Float for Phase 5 MVP.
+//  Phase 6+ can switch Stop/Bus to PostGIS Geography type via a migration.
+// ─────────────────────────────────────────────────────────────────────────────
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ── City ──────────────────────────────────────────────────────────────────
+model City {
+  id       String  @id
+  name     String
+  state    String
+  timezone String
+  active   Boolean @default(false)
+  routes   Route[]
+
+  @@map("cities")
+}
+
+// ── Route ─────────────────────────────────────────────────────────────────
+model Route {
+  id          String  @id
+  cityId      String
+  city        City    @relation(fields: [cityId], references: [id])
+  routeNumber String
+  name        String
+  direction   String?
+  color       String  @default("#3B82F6")
+  stops       Stop[]
+  buses       Bus[]
+  crowdReports CrowdReport[]
+
+  @@map("routes")
+}
+
+// ── Stop ──────────────────────────────────────────────────────────────────
+// Each Stop belongs to a Route (ordered by sequence).
+// stopKey is the canonical stop identifier (e.g., "howrah_station") shared
+// across routes for deduplication in Phase 6+ map-matching.
+model Stop {
+  id       String  @id      // e.g., "S12_stop_1"
+  stopKey  String           // canonical key e.g., "howrah_station"
+  routeId  String
+  route    Route   @relation(fields: [routeId], references: [id])
+  name     String
+  lat      Float
+  lng      Float
+  sequence Int
+
+  @@index([routeId, sequence])
+  @@map("stops")
+}
+
+// ── Bus ───────────────────────────────────────────────────────────────────
+model Bus {
+  id           String        @id
+  registration String        @unique
+  routeId      String
+  route        Route         @relation(fields: [routeId], references: [id])
+  capacity     Int
+  crowdReports CrowdReport[]
+
+  @@map("buses")
+}
+
+// ── BusLocation  (live, ephemeral) ───────────────────────────────────────
+// Stored in Redis, NOT PostgreSQL.
+// Schema documented here for reference only.
+//
+// Redis key: bus:live:{busId}  TTL: 30s
+// Value: JSON {
+//   busId, lat, lng, speed, heading, timestamp,
+//   currentStop, nextStop, etaNextStopMin, crowd_level
+// }
+
+// ── User ──────────────────────────────────────────────────────────────────
+model User {
+  id        String   @id @default(uuid())
+  name      String?
+  email     String?  @unique
+  phone     String?  @unique
+  pushToken String?              // Expo push token — Phase 7
+  createdAt DateTime @default(now())
+  trips     Trip[]
+
+  @@map("users")
+}
+
+// ── Trip ──────────────────────────────────────────────────────────────────
+model Trip {
+  id          String    @id @default(uuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id])
+  source      String
+  destination String
+  routeId     String?
+  startTime   DateTime  @default(now())
+  endTime     DateTime?
+
+  @@map("trips")
+}
+
+// ── CrowdReport ───────────────────────────────────────────────────────────
+// Historical crowd signal from a passenger.
+// In-memory aggregation in crowdStore.js for speed;
+// this table is the persistent audit trail.
+model CrowdReport {
+  id         String   @id @default(uuid())
+  userId     String   @default("anonymous")
+  busId      String?
+  bus        Bus?     @relation(fields: [busId], references: [id])
+  routeId    String
+  route      Route    @relation(fields: [routeId], references: [id])
+  crowdLevel String   // LOW | MEDIUM | HIGH
+  lat        Float
+  lng        Float
+  speedKmph  Float?
+  createdAt  DateTime @default(now())
+
+  @@index([routeId, createdAt])
+  @@index([busId, createdAt])
+  @@map("crowd_reports")
+}
+
+// ── EmergencyContact  (Phase 8) ────────────────────────────────────────────
+model EmergencyContact {
+  id           String @id @default(uuid())
+  userId       String
+  contactName  String
+  contactPhone String
+
+  @@map("emergency_contacts")
+}
+
+// ── TripShare  (Phase 8) ───────────────────────────────────────────────────
+model TripShare {
+  id                  String  @id @default(uuid())
+  tripId              String
+  sharedWithContactId String
+  liveLocationEnabled Boolean @default(true)
+
+  @@map("trip_shares")
+}

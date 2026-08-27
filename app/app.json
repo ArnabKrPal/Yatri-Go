@@ -1,0 +1,71 @@
+{
+  "expo": {
+    "name": "YatriGo",
+    "slug": "yatri-go",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "scheme": "yatri-go",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.trinetra.yatri-go",
+      "config": {
+        "googleMapsApiKey": ""
+      },
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "YatriGo uses your location to center the map on you and estimate your distance to nearby buses.",
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "YatriGo uses your location in the background to alert you before your stop."
+      }
+    },
+    "android": {
+      "package": "com.trinetra.yatri_go",
+      "adaptiveIcon": {
+        "backgroundColor": "#0B1120",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_BACKGROUND_LOCATION"
+      ]
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "static",
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-location",
+        {
+          "locationAlwaysAndWhenInUsePermission": "YatriGo uses your location to show nearby buses and alert you before your stop."
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/icon.png",
+          "color": "#3B82F6",
+          "androidMode": "default",
+          "androidCollapsedTitle": "YatriGo",
+          "iosDisplayInForeground": true
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "62799e65-d69e-4f8b-a39b-b38d56c7cd8e"
+      }
+    },
+    "owner": "arnab.deb"
+  }
+}

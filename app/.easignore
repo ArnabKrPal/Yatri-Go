@@ -1,0 +1,39 @@
+# EAS Build ignore file — works like .dockerignore
+# Excludes files/dirs from the tarball sent to EAS Build servers
+
+# Node dependencies (re-installed on server)
+node_modules/
+
+# Expo cache
+.expo/
+
+# Build outputs
+dist/
+web-build/
+android/
+ios/
+
+# Environment / secrets
+.env
+.env.*
+!.env.example
+
+# macOS
+.DS_Store
+
+# IDE & AI assistant artifacts
+.gemini/
+.agents/
+.antigravity/
+.antigravity-ide/
+.claude/
+
+# Logs
+*.log
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+
+# TypeScript
+*.tsbuildinfo
+expo-env.d.ts
