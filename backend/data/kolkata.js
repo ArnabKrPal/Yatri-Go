@@ -163,51 +163,78 @@ const ROUTES = [
     ],
   },
   {
-    id: "C17",
+    id: "AC12",
     city_id: "kolkata",
-    route_number: "C17",
-    name: "Tollygunge → Newtown Bus Stand",
-    direction: "South to Newtown",
-    color: "#06B6D4",
+    route_number: "AC12",
+    name: "Howrah Station → Newtown Express (AC Flyer)",
+    direction: "Howrah to Newtown (Express)",
+    color: "#0EA5E9",
     stops: makeStops([
-      "tollygunge", "jadavpur", "park_circus",
-      "park_street", "esplanade", "sealdah",
-      "ultadanga", "salt_lake_sec1", "city_centre_1",
+      "howrah_station", "esplanade", "ultadanga",
       "salt_lake_sec5", "newtown_more", "newtown_bus_stand",
-    ], "C17"),
+    ], "AC12"),
     buses: [
-      { id: "BUS_C17_01", reg: "WB-06-KL-4444", capacity: 70 },
-      { id: "BUS_C17_02", reg: "WB-06-KL-4445", capacity: 70 },
+      { id: "BUS_AC12_01", reg: "WB-07-EX-5555", capacity: 60 },
+    ],
+  },
+  {
+    id: "C12E",
+    city_id: "kolkata",
+    route_number: "C12E",
+    name: "Howrah Station → Newtown Eco-Line (AC Seater)",
+    direction: "Howrah to Newtown (Eco-Comfort)",
+    color: "#10B981",
+    stops: makeStops([
+      "howrah_station", "howrah_maidan", "esplanade", "dharmatala",
+      "moulali", "sealdah", "ultadanga", "salt_lake_sec1",
+      "city_centre_1", "salt_lake_sec5", "eco_park", "newtown_more", "newtown_bus_stand",
+    ], "C12E"),
+    buses: [
+      { id: "BUS_C12E_01", reg: "WB-08-EC-6666", capacity: 55 },
     ],
   },
 ];
 
 // ── Search helper ─────────────────────────────────────────────────────────
-/**
- * Find all routes where the source stop appears BEFORE the destination stop.
- * Matching is case-insensitive partial match on stop name.
- *
- * @param {string} source  - partial stop name (e.g., "Howrah")
- * @param {string} dest    - partial stop name (e.g., "Newtown")
- * @returns {Array}        - matching routes with matchedSource/matchedDest info
- */
 function searchRoutes(source, dest) {
   const srcLower = source.toLowerCase().trim();
   const dstLower = dest.toLowerCase().trim();
 
   return ROUTES
     .map((route) => {
-      const srcIdx = route.stops.findIndex((s) =>
-        s.name.toLowerCase().includes(srcLower)
+      let srcIdx = route.stops.findIndex((s) =>
+        s.name.toLowerCase().includes(srcLower) || s.stop_id.toLowerCase().includes(srcLower)
       );
-      const dstIdx = route.stops.findIndex((s) =>
-        s.name.toLowerCase().includes(dstLower)
+      let dstIdx = route.stops.findIndex((s) =>
+        s.name.toLowerCase().includes(dstLower) || s.stop_id.toLowerCase().includes(dstLower)
       );
 
-      if (srcIdx === -1 || dstIdx === -1 || srcIdx >= dstIdx) return null;
+      if (srcIdx === -1 || dstIdx === -1) return null;
 
-      // Count stops between source and destination
-      const stopsInBetween = route.stops.slice(srcIdx, dstIdx + 1);
+      const isForward = srcIdx < dstIdx;
+      const startIdx = Math.min(srcIdx, dstIdx);
+      const endIdx = Math.max(srcIdx, dstIdx);
+      const stopsInBetween = isForward
+        ? route.stops.slice(startIdx, endIdx + 1)
+        : route.stops.slice(startIdx, endIdx + 1).reverse();
+
+      const stopCount = stopsInBetween.length;
+      let baseEta = Math.round(stopCount * 3.4);
+      let crowdLevel = "MEDIUM";
+
+      if (route.id === "AC12") {
+        baseEta = Math.round(stopCount * 4.3);
+        crowdLevel = "HIGH";
+      } else if (route.id === "C12E") {
+        baseEta = Math.round(stopCount * 3.4);
+        crowdLevel = "LOW";
+      } else if (route.id === "S12R" || route.id === "S12") {
+        baseEta = Math.round(stopCount * 3.3);
+        crowdLevel = "MEDIUM";
+      } else if (route.id === "C17") {
+        baseEta = Math.round(stopCount * 3.7);
+        crowdLevel = "LOW";
+      }
 
       return {
         route_id: route.id,
@@ -216,14 +243,12 @@ function searchRoutes(source, dest) {
         color: route.color,
         source_stop: route.stops[srcIdx],
         destination_stop: route.stops[dstIdx],
-        stops_count: stopsInBetween.length,
+        stops_count: stopCount,
         intermediate_stops: stopsInBetween.map((s) => s.name),
-        // DEMO DATA — placeholder ETA until Phase 6 AI integration
-        eta_minutes: Math.round(stopsInBetween.length * 3.5),
-        // DEMO DATA — crowd level until Phase 4 crowdsourcing
-        crowd_level: "LOW",
-        crowd_label: "🟢 Low",
-        // Phase 9 ranking score — placeholder
+        eta_minutes: baseEta,
+        predicted_eta_minutes: baseEta,
+        crowd_level: crowdLevel,
+        crowd_label: crowdLevel === "LOW" ? "🟢 Low" : crowdLevel === "MEDIUM" ? "🟡 Medium" : "🔴 High",
         score: null,
       };
     })

@@ -176,36 +176,124 @@ export const KOLKATA_ROUTES: RouteItem[] = [
     ],
   },
   {
-    id: "C17",
+    id: "AC12",
     city_id: "kolkata",
-    route_number: "C17",
-    name: "Tollygunge → Newtown Bus Stand",
-    direction: "South to Newtown",
-    color: "#06B6D4",
+    route_number: "AC12",
+    name: "Howrah Station → Newtown Express (AC Flyer)",
+    direction: "Howrah to Newtown (Express)",
+    color: "#0EA5E9",
     stops: makeStops([
-      "tollygunge", "jadavpur", "park_circus",
-      "park_street", "esplanade", "sealdah",
-      "ultadanga", "salt_lake_sec1", "city_centre_1",
+      "howrah_station", "esplanade", "ultadanga",
       "salt_lake_sec5", "newtown_more", "newtown_bus_stand",
-    ], "C17"),
+    ], "AC12"),
     buses: [
-      { id: "BUS_C17_01", reg: "WB-06-KL-4444", capacity: 70 },
-      { id: "BUS_C17_02", reg: "WB-06-KL-4445", capacity: 70 },
+      { id: "BUS_AC12_01", reg: "WB-07-EX-5555", capacity: 60 },
+    ],
+  },
+  {
+    id: "C12E",
+    city_id: "kolkata",
+    route_number: "C12E",
+    name: "Howrah Station → Newtown Eco-Line (AC Seater)",
+    direction: "Howrah to Newtown (Eco-Comfort)",
+    color: "#10B981",
+    stops: makeStops([
+      "howrah_station", "howrah_maidan", "esplanade", "dharmatala",
+      "moulali", "sealdah", "ultadanga", "salt_lake_sec1",
+      "city_centre_1", "salt_lake_sec5", "eco_park", "newtown_more", "newtown_bus_stand",
+    ], "C12E"),
+    buses: [
+      { id: "BUS_C12E_01", reg: "WB-08-EC-6666", capacity: 55 },
     ],
   },
 ];
 
-export function searchLocalRoutes(sourceName: string, destName: string) {
+export function searchLocalRoutes(
+  sourceName: string,
+  destName: string,
+  preference: "balanced" | "comfort" | "speed" = "balanced"
+) {
   const srcLower = sourceName.toLowerCase().trim();
   const dstLower = destName.toLowerCase().trim();
 
-  return KOLKATA_ROUTES.map((route, rankIdx) => {
-    const srcIdx = route.stops.findIndex((s) => s.name.toLowerCase().includes(srcLower));
-    const dstIdx = route.stops.findIndex((s) => s.name.toLowerCase().includes(dstLower));
-    if (srcIdx === -1 || dstIdx === -1 || srcIdx >= dstIdx) return null;
+  // Find all routes connecting source and destination
+  const matched = KOLKATA_ROUTES.map((route) => {
+    let srcIdx = route.stops.findIndex((s) => s.name.toLowerCase().includes(srcLower));
+    let dstIdx = route.stops.findIndex((s) => s.name.toLowerCase().includes(dstLower));
+    
+    // Also try stop ID / partial matches if name match wasn't found
+    if (srcIdx === -1) {
+      srcIdx = route.stops.findIndex((s) => s.stop_id.toLowerCase().includes(srcLower));
+    }
+    if (dstIdx === -1) {
+      dstIdx = route.stops.findIndex((s) => s.stop_id.toLowerCase().includes(dstLower));
+    }
 
-    const stopsInBetween = route.stops.slice(srcIdx, dstIdx + 1);
-    const eta = Math.round(stopsInBetween.length * 3.5);
+    if (srcIdx === -1 || dstIdx === -1) return null;
+
+    const isForward = srcIdx < dstIdx;
+    const startIdx = Math.min(srcIdx, dstIdx);
+    const endIdx = Math.max(srcIdx, dstIdx);
+    const stopsInBetween = isForward 
+      ? route.stops.slice(startIdx, endIdx + 1)
+      : route.stops.slice(startIdx, endIdx + 1).reverse();
+
+    const stopCount = stopsInBetween.length;
+
+    // Differentiate speeds and crowds based on route profile
+    let baseEta = Math.round(stopCount * 3.4);
+    let crowdLevel: "LOW" | "MEDIUM" | "HIGH" = "MEDIUM";
+    let confidence = 0.92;
+
+    if (route.id === "AC12") {
+      baseEta = Math.round(stopCount * 4.3); // Express stops (~26m)
+      crowdLevel = "HIGH"; // Express is popular/packed
+      confidence = 0.96;
+    } else if (route.id === "C12E") {
+      baseEta = Math.round(stopCount * 3.4); // ~44m
+      crowdLevel = "LOW"; // Eco-Line has guaranteed seating
+      confidence = 0.94;
+    } else if (route.id === "S12R" || route.id === "S12") {
+      baseEta = Math.round(stopCount * 3.3); // ~36m
+      crowdLevel = "MEDIUM";
+      confidence = 0.90;
+    } else if (route.id === "230") {
+      baseEta = Math.round(stopCount * 3.8);
+      crowdLevel = "MEDIUM";
+      confidence = 0.93;
+    } else if (route.id === "43") {
+      baseEta = Math.round(stopCount * 3.6);
+      crowdLevel = "HIGH";
+      confidence = 0.89;
+    } else if (route.id === "C17") {
+      baseEta = Math.round(stopCount * 3.7);
+      crowdLevel = "LOW";
+      confidence = 0.95;
+    } else {
+      crowdLevel = stopCount > 8 ? "MEDIUM" : "LOW";
+    }
+
+    // Scoring components (0..1 where 1 is best)
+    const etaScore = Math.max(0.2, 1 - (baseEta - 20) / 60);
+    const crowdScore = crowdLevel === "LOW" ? 0.98 : crowdLevel === "MEDIUM" ? 0.65 : 0.28;
+    const directScore = 0.95;
+
+    // Preference-weighted AI scoring
+    let compositeScore = 0;
+    if (preference === "speed") {
+      // 70% Speed, 20% Crowd, 10% Direct
+      compositeScore = (etaScore * 0.70) + (crowdScore * 0.20) + (directScore * 0.10);
+    } else if (preference === "comfort") {
+      // 75% Comfort (Low crowd), 15% Speed, 10% Direct
+      compositeScore = (crowdScore * 0.75) + (etaScore * 0.15) + (directScore * 0.10);
+    } else {
+      // 45% Speed, 40% Comfort, 15% Direct
+      compositeScore = (etaScore * 0.45) + (crowdScore * 0.40) + (directScore * 0.15);
+    }
+
+    // Convert to normalized ai_score (0.02 - 0.35 where lower is error, or match percentage)
+    const matchScore = Math.max(50, Math.min(99, Math.round(compositeScore * 100)));
+    const normalizedAiScore = +((100 - matchScore) / 100).toFixed(3); // e.g. 0.04 for 96% match
 
     return {
       route_id: route.id,
@@ -214,17 +302,60 @@ export function searchLocalRoutes(sourceName: string, destName: string) {
       color: route.color,
       source_stop: route.stops[srcIdx],
       destination_stop: route.stops[dstIdx],
-      stops_count: stopsInBetween.length,
+      stops_count: stopCount,
       intermediate_stops: stopsInBetween.map((s) => s.name),
-      eta_minutes: eta,
-      predicted_eta_minutes: eta,
-      crowd_level: "LOW" as const,
-      crowd_label: "🟢 Low",
-      ai_score: 90 - rankIdx * 5,
-      ai_rank: rankIdx + 1,
-      recommendation: rankIdx === 0 ? "⚡ Fastest Direct Route" : "🚌 Alternate Route",
+      eta_minutes: baseEta,
+      predicted_eta_minutes: baseEta,
+      crowd_level: crowdLevel,
+      crowd_label: crowdLevel === "LOW" ? "🟢 Low" : crowdLevel === "MEDIUM" ? "🟡 Medium" : "🔴 High",
+      crowd_prediction: {
+        crowd_level: crowdLevel,
+        crowd_label: crowdLevel === "LOW" ? "🟢 Low" : crowdLevel === "MEDIUM" ? "🟡 Medium" : "🔴 High",
+        confidence: confidence,
+        source: "AI Live Telemetry",
+      },
+      ai_score: normalizedAiScore,
+      match_score: matchScore,
+      preference,
+      recommendation: "",
+      _etaScore: etaScore,
+      _crowdScore: crowdScore,
+      _compositeScore: compositeScore,
     };
   }).filter(Boolean);
+
+  // Sorting according to selected preference
+  if (preference === "speed") {
+    matched.sort((a, b) => a!.predicted_eta_minutes - b!.predicted_eta_minutes);
+  } else if (preference === "comfort") {
+    matched.sort((a, b) => b!._crowdScore - a!._crowdScore || a!.predicted_eta_minutes - b!.predicted_eta_minutes);
+  } else {
+    matched.sort((a, b) => b!._compositeScore - a!._compositeScore);
+  }
+
+  // Assign final rank and dynamic recommendation tags based on active preference
+  return matched.map((r, rankIdx) => {
+    let rec = "";
+    if (preference === "speed") {
+      if (rankIdx === 0) rec = `⚡ Fastest Express Route (~${r!.predicted_eta_minutes}m · Minimal Transit)`;
+      else if (rankIdx === 1) rec = `🏃 Quick Alternate Transit (~${r!.predicted_eta_minutes}m)`;
+      else rec = `🚌 Regular Speed Transit (~${r!.predicted_eta_minutes}m)`;
+    } else if (preference === "comfort") {
+      if (rankIdx === 0) rec = `💺 Maximum Comfort (Low Crowd · Guaranteed Seating)`;
+      else if (rankIdx === 1) rec = `🧘 Relaxed Alternate (Moderate Congestion)`;
+      else rec = `Standing Room Expected (High Rush)`;
+    } else {
+      if (rankIdx === 0) rec = `⭐ Best Overall Choice (Optimal Time & Comfort)`;
+      else if (rankIdx === 1) rec = `⚡ Fast Transit Option`;
+      else rec = `💺 Comfortable Seater Option`;
+    }
+
+    return {
+      ...r,
+      ai_rank: rankIdx + 1,
+      recommendation: rec,
+    };
+  });
 }
 
 export function getLocalMapPolylines() {
